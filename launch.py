@@ -1,0 +1,52 @@
+import os, sys, oci
+
+SHAPE, OCPUS, MEM, NAME = "VM.Standard.A1.Flex", 2, 12, "dograh-server"
+cfg = oci.config.from_file(os.path.expanduser("~/.oci/config"))
+comp = cfg["tenancy"]
+
+cc = oci.core.ComputeClient(cfg)
+vn = oci.core.VirtualNetworkClient(cfg)
+idc = oci.identity.IdentityClient(cfg)
+
+done = [i for i in cc.list_instances(comp).data
+        if i.display_name == NAME and i.lifecycle_state not in ("TERMINATED", "TERMINATING")]
+if done:
+    i = done[0]
+    print(f"EXISTS: {i.id} state={i.lifecycle_state}")
+    if i.lifecycle_state == "RUNNING":
+        for va in vn.list_vnic_attachments(comp, instance_id=i.id).data:
+            print("PUBLIC IP:", vn.get_vnic(va.vnic_id).data.public_ip)
+    sys.exit(0)
+
+ads = [a.name for a in idc.list_availability_domains(comp).data]
+vcns = [v for v in vn.list_vcns(comp).data if "dograh" in v.display_name]
+if not vcns:
+    print("NO VCN"); sys.exit(1)
+vcn = vcns[0]
+subs = [s for s in vn.list_subnets(comp, vcn_id=vcn.id).data if not s.prohibit_public_ip_on_vnic]
+if not subs:
+    print("NO PUBLIC SUBNET"); sys.exit(1)
+sub = subs[0]
+
+imgs = cc.list_images(compartment_id=comp, operating_system="Canonical Ubuntu",
+                      shape=SHAPE, sort_by="TIMECREATED", sort_order="DESC").data
+imgs = [x for x in imgs if "24.04" in x.display_name] or imgs
+img = imgs[0]
+pub = open(os.path.expanduser("~/.oci/ssh_key.pub")).read().strip()
+
+for ad in ads:
+    print("trying", ad)
+    try:
+        inst = cc.launch_instance(oci.core.models.LaunchInstanceDetails(
+            compartment_id=comp, availability_domain=ad, shape=SHAPE, display_name=NAME,
+            shape_config=oci.core.models.LaunchInstanceShapeConfigDetails(ocpus=OCPUS, memory_in_gbs=MEM),
+            source_details=oci.core.models.InstanceSourceViaImageDetails(image_id=img.id, boot_volume_size_in_gbs=50),
+            create_vnic_details=oci.core.models.CreateVnicDetails(subnet_id=sub.id, assign_public_ip=True),
+            metadata={"ssh_authorized_keys": pub})).data
+        print("SUCCESS", inst.id); sys.exit(0)
+    except oci.exceptions.ServiceError as e:
+        print(" ", e.code, "-", e.message)
+    except Exception as e:
+        print(" ", e)
+
+print("no capacity this run")
