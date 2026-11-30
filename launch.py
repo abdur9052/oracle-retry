@@ -43,7 +43,11 @@ for ad in ads:
             source_details=oci.core.models.InstanceSourceViaImageDetails(image_id=img.id, boot_volume_size_in_gbs=50),
             create_vnic_details=oci.core.models.CreateVnicDetails(subnet_id=sub.id, assign_public_ip=True),
             metadata={"ssh_authorized_keys": pub})).data
-        print("SUCCESS", inst.id); sys.exit(0)
+               print("SUCCESS", inst.id)
+        import urllib.request, urllib.parse
+        urllib.request.urlopen("https://ntfy.sh/dograh-oracle-abdur-9052", data=urllib.parse.quote(
+            f"SERVER CREATED! ID: {inst.id}").encode(), timeout=10)
+        sys.exit(0)
     except oci.exceptions.ServiceError as e:
         print(" ", e.code, "-", e.message)
     except Exception as e:
