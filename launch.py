@@ -1,4 +1,4 @@
- import os, sys, oci, urllib.request, urllib.parse
+import os, sys, oci, urllib.request, urllib.parse
 
 SHAPE, OCPUS, MEM, NAME = "VM.Standard.A1.Flex", 2, 12, "dograh-server"
 TOPIC = "dograh-oracle-abdur-9052"
