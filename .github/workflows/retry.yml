@@ -1,6 +1,6 @@
 name: Oracle ARM retry
 on:
-  schedule: [{cron: "*/5 * * * *"}]
+  schedule: [{cron: "*/30 * * * *"}]
   workflow_dispatch:
 concurrency: {group: arm-retry, cancel-in-progress: false}
 jobs:
