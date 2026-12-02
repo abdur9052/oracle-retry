@@ -3,23 +3,32 @@ import os, sys, oci, urllib.request, urllib.parse
 SHAPE, OCPUS, MEM, NAME = "VM.Standard.A1.Flex", 2, 12, "dograh-server"
 TOPIC = "dograh-oracle-abdur-9052"
 
+
+def notify(msg, title, priority="default", tags=None):
+    try:
+        headers = {
+            "Title": title.encode("utf-8"),
+            "Priority": priority,
+        }
+        if tags:
+            headers["Tags"] = tags
+        req = urllib.request.Request(
+            "https://ntfy.sh/" + TOPIC,
+            data=urllib.parse.quote(msg).encode(),
+            headers=headers,
+            method="POST",
+        )
+        urllib.request.urlopen(req, timeout=10)
+    except Exception as e:
+        print("notify failed:", e)
+
+
 cfg = oci.config.from_file(os.path.expanduser("~/.oci/config"))
 comp = cfg["tenancy"]
 
 cc = oci.core.ComputeClient(cfg)
 vn = oci.core.VirtualNetworkClient(cfg)
 idc = oci.identity.IdentityClient(cfg)
-
-
-def notify(msg):
-    try:
-        urllib.request.urlopen(
-            "https://ntfy.sh/" + TOPIC,
-            data=urllib.parse.quote(msg).encode(),
-            timeout=10,
-        )
-    except Exception as e:
-        print("notify failed:", e)
 
 
 done = [i for i in cc.list_instances(comp).data
@@ -37,6 +46,8 @@ ads = [a.name for a in idc.list_availability_domains(comp).data]
 vcns = [v for v in vn.list_vcns(comp).data if "dograh" in v.display_name]
 if not vcns:
     print("NO VCN")
+    notify("Run failed: no VCN named dograh-vcn found. Check the Oracle console.",
+           "Oracle retry: setup problem", "high", "warning")
     sys.exit(1)
 vcn = vcns[0]
 
@@ -44,6 +55,8 @@ subs = [s for s in vn.list_subnets(comp, vcn_id=vcn.id).data
         if not s.prohibit_public_ip_on_vnic]
 if not subs:
     print("NO PUBLIC SUBNET")
+    notify("Run failed: no public subnet in dograh-vcn.",
+           "Oracle retry: setup problem", "high", "warning")
     sys.exit(1)
 sub = subs[0]
 
@@ -54,6 +67,7 @@ img = imgs[0]
 
 pub = open(os.path.expanduser("~/.oci/ssh_key.pub")).read().strip()
 
+last_err = "none"
 for ad in ads:
     print("trying", ad)
     try:
@@ -71,11 +85,17 @@ for ad in ads:
             metadata={"ssh_authorized_keys": pub},
         )).data
         print("SUCCESS", inst.id)
-        notify("SERVER CREATED! ID: " + inst.id)
+        notify("SERVER CREATED! ID: " + inst.id,
+               "Oracle: SERVER CREATED", "max", "tada")
         sys.exit(0)
     except oci.exceptions.ServiceError as e:
+        last_err = str(e.code) + " - " + str(e.message)
         print(" ", e.code, "-", e.message)
     except Exception as e:
+        last_err = str(e)
         print(" ", e)
 
 print("no capacity this run")
+notify("No capacity this run. Tried: " + ", ".join(ads) + "\nLast error: " + last_err,
+       "Oracle: still trying", "low", "hourglass")
+sys.exit(0)
