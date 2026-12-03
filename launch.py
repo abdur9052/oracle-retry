@@ -97,5 +97,5 @@ for ad in ads:
 
 print("no capacity this run")
 notify("No capacity this run. Tried: " + ", ".join(ads) + "\nLast error: " + last_err,
-       "Oracle: still trying", "low", "hourglass")
+       "Oracle: still trying", "high", "hourglass")
 sys.exit(0)
